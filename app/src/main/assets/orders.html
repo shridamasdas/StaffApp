@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Orders</title>
+<style>
+  :root { --g: #0E5E6F; --y: #F2A900; --ink: #1d2b30; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: #f4efe6; color: var(--ink); font-size: 15px; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--g); color: #fff; padding: 12px 14px; display: flex; align-items: center; gap: 10px; }
+  header h1 { flex: 1; margin: 0; font-size: 18px; }
+  header button { background: rgba(255,255,255,.2); color: #fff; border: 0; border-radius: 8px; padding: 8px 12px; font-weight: 700; font-size: 14px; }
+  main { max-width: 640px; margin: 0 auto; padding: 12px; }
+  .card { background: #fff; border-radius: 12px; padding: 12px; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .card h3 { margin: 0 0 8px; font-size: 15px; }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .grow { flex: 1; min-width: 0; }
+  .muted { color: #5d6b70; font-size: 13px; }
+  .big { font-weight: 800; font-size: 16px; }
+  input[type=text], input[type=password], input[type=tel], input[type=search], input[type=number] {
+    width: 100%; padding: 12px; font-size: 16px; border: 1.5px solid #c9d3d6; border-radius: 10px; background: #fff; margin: 6px 0 10px; }
+  .btn { display: inline-block; border: 0; border-radius: 10px; padding: 12px 16px; font-size: 16px; font-weight: 700; background: var(--g); color: #fff; }
+  .btn.full { width: 100%; }
+  .btn.alt { background: #fff; color: var(--g); border: 1.5px solid var(--g); }
+  .btn.sm { padding: 9px 12px; font-size: 14px; }
+  .btn[disabled] { opacity: .5; }
+  .chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; }
+  .chip { flex: none; border: 1.5px solid #c9d3d6; background: #fff; border-radius: 999px; padding: 7px 14px; font-weight: 700; font-size: 14px; color: var(--ink); }
+  .chip.on { background: var(--g); border-color: var(--g); color: #fff; }
+  .tag { display: inline-block; border-radius: 999px; padding: 2px 9px; font-size: 12px; font-weight: 700; background: #e6eef0; color: var(--g); margin-right: 4px; }
+  .tag.cod { background: #fff0cc; color: #8a5a00; }
+  .tag.ok { background: #dff3e4; color: #1d6b34; }
+  .err { background: #fde8e6; color: #9a1f12; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; white-space: pre-wrap; }
+  .info { background: #e6f1f4; color: #0b4a58; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+  .secret { font-family: monospace; font-size: 17px; font-weight: 700; letter-spacing: 1px; word-break: break-all; background: #fff7df; padding: 8px; border-radius: 8px; margin: 6px 0; }
+  .center { text-align: center; padding: 30px 10px; color: #5d6b70; }
+  .item { display: flex; gap: 8px; padding: 4px 0; }
+  .item b { white-space: nowrap; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  label.lbl { font-weight: 700; font-size: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">My Orders</h1>
+  <button id="hbtn" style="display:none"></button>
+</header>
+<main id="app"></main>
+
+<script>
+(function () {
+  var S = {
+    view: 'login', msg: '', info: '',
+    step: null, phone: '',
+    status: '', q: '', page: 1, pages: 1, total: 0, items: [], loading: false,
+    order: null, oitems: [], busy: false
+  };
+  var app = document.getElementById('app');
+  var title = document.getElementById('title');
+  var hbtn = document.getElementById('hbtn');
+  var pending = {}, nid = 0, debounce = null;
+
+  window.__gov = function (id, res) {
+    var cb = pending[id];
+    delete pending[id];
+    if (cb) cb(res);
+  };
+
+  function api(method, path, body) {
+    return new Promise(function (resolve) {
+      var id = ++nid;
+      pending[id] = function (res) {
+        var r = {}, data = {};
+        try { r = JSON.parse(res); } catch (e) { r = { status: 0, body: '' }; }
+        try { data = JSON.parse(r.body); } catch (e) { data = {}; }
+        resolve({ status: r.status, data: data });
+      };
+      GovApp.call(id, method, path, body ? JSON.stringify(body) : '');
+    });
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function errText(r) {
+    if (r.status === 0) return 'Internet nahi chal raha. Dobara try karein.';
+    var d = r.data || {};
+    if (d.errors && typeof d.errors === 'object') {
+      var k = Object.keys(d.errors);
+      if (k.length) return k.map(function (x) { return d.errors[x]; }).join('\n');
+    }
+    return d.error || ('Kuch gadbad ho gayi (' + r.status + '). Dobara try karein.');
+  }
+  function money(n) { return '\u20B9' + Math.round(Number(n) || 0).toLocaleString('en-IN'); }
+  function cap(s) { s = String(s == null ? '' : s); return s.charAt(0).toUpperCase() + s.slice(1); }
+  function digits(s) { return String(s == null ? '' : s).replace(/\D/g, ''); }
+  function waNumber(p) { var d = digits(p); if (d.length === 10) d = '91' + d; return d; }
+
+  function sessionLost(r) {
+    if (r.status === 401) {
+      S.view = 'login'; S.step = null; S.items = []; S.order = null;
+      S.msg = 'Login ki avadhi khatam ho gayi. Dobara login karein.';
+      render();
+      return true;
+    }
+    return false;
+  }
+
+  /* ---------- Login ---------- */
+  function viewLogin() {
+    title.textContent = 'Staff Login';
+    hbtn.style.display = 'none';
+    var h = '';
+    if (S.msg) h += '<div class="err">' + esc(S.msg) + '</div>';
+    if (S.info) h += '<div class="info">' + esc(S.info) + '</div>';
+    if (S.step === null) {
+      h += '<div class="card"><label class="lbl">Phone number</label>' +
+        '<input id="lphone" type="tel" inputmode="numeric" autocomplete="off" value="' + esc(S.phone) + '">' +
+        '<label class="lbl">Password</label>' +
+        '<input id="lpass" type="password" autocomplete="off">' +
+        '<button class="btn full" id="lgo">Aage badhein</button></div>';
+    } else {
+      var d = S.step;
+      h += '<div class="card">';
+      if (d.step === 'setup') {
+        var secret = String(d.secret || '');
+        var spaced = secret.replace(/(.{4})/g, '$1 ').trim();
+        h += '<p>Pehli baar: phone me Google Authenticator kholein, + dabayein, "Enter a setup key" chunein aur ye key daalein (Time based):</p>' +
+          '<div class="secret">' + esc(spaced) + '</div>';
+      }
+      h += '<label class="lbl">Authenticator ka 6 digit code</label>' +
+        '<input id="lotp" type="tel" inputmode="numeric" maxlength="6" autocomplete="off">' +
+        '<button class="btn full" id="lgo2">Verify karein</button>' +
+        '<p style="text-align:center"><button class="btn alt sm" id="lback">Peeche</button></p></div>';
+    }
+    app.innerHTML = h;
+    var b1 = document.getElementById('lgo'); if (b1) b1.onclick = doLogin;
+    var b2 = document.getElementById('lgo2'); if (b2) b2.onclick = doVerify;
+    var b3 = document.getElementById('lback'); if (b3) b3.onclick = function () { S.step = null; S.msg = ''; render(); };
+  }
+
+  function doLogin() {
+    var phone = document.getElementById('lphone').value.trim();
+    var pass = document.getElementById('lpass').value;
+    S.phone = phone;
+    if (!phone || !pass) { S.msg = 'Phone number aur password dono daalein.'; render(); return; }
+    var b = document.getElementById('lgo'); b.disabled = true; b.textContent = 'Please wait...';
+    api('POST', '/api/admin/login.php', { phone: phone, password: pass, device: 'Staff app' }).then(function (r) {
+      var d = r.data || {};
+      if (r.status >= 200 && r.status < 300 && d.ok === true && d.challenge) {
+        S.step = d; S.msg = ''; S.info = '';
+      } else {
+        S.msg = errText(r);
+      }
+      render();
+    });
+  }
+
+  function doVerify() {
+    var code = document.getElementById('lotp').value.trim();
+    if (code.length < 6) { S.msg = '6 digit ka code daalein.'; render(); return; }
+    var b = document.getElementById('lgo2'); b.disabled = true; b.textContent = 'Please wait...';
+    api('POST', '/api/admin/login.php', { action: 'verify', challenge: S.step.challenge, code: code, device: 'Staff app' }).then(function (r) {
+      var d = r.data || {};
+      if (r.status >= 200 && r.status < 300 && d.ok === true) {
+        S.msg = ''; S.step = null; S.view = 'list'; S.status = ''; S.q = '';
+        render(); loadList(true);
+      } else {
+        S.msg = errText(r);
+        if (/dobara/i.test(S.msg)) S.step = null;
+        render();
+      }
+    });
+  }
+
+  function logout() {
+    if (!confirm('Logout karein?')) return;
+    GovApp.logout();
+    S.view = 'login'; S.step = null; S.items = []; S.order = null; S.msg = ''; S.info = '';
+    render();
+  }
+
+  /* ---------- Orders list ---------- */
+  var FILTERS = [['', 'Sab'], ['new', 'New'], ['confirmed', 'Confirmed'], ['packed', 'Packed'], ['shipped', 'Shipped']];
+
+  function viewList() {
+    title.textContent = 'Mere Orders';
+    hbtn.style.display = ''; hbtn.textContent = 'Logout'; hbtn.onclick = logout;
+    var h = '';
+    if (S.msg) h += '<div class="err">' + esc(S.msg) + '</div>';
+    h += '<input id="lq" type="search" placeholder="Order number, naam ya phone" value="' + esc(S.q) + '">';
+    h += '<div class="chips">';
+    FILTERS.forEach(function (f) {
+      h += '<button class="chip' + (S.status === f[0] ? ' on' : '') + '" data-s="' + f[0] + '">' + f[1] + '</button>';
+    });
+    h += '</div>';
+    if (!S.items.length && !S.loading) {
+      h += '<div class="center">Abhi koi order assign nahi hai.</div>';
+    }
+    S.items.forEach(function (o) {
+      var cod = o.payment_method === 'cod';
+      h += '<div class="card" data-id="' + esc(o.id) + '" style="cursor:pointer">' +
+        '<div class="row"><div class="grow"><div class="big">#' + esc(o.order_number) + '</div>' +
+        '<div>' + esc(o.ship_name) + '</div></div>' +
+        '<div class="big">' + money(o.total) + '</div></div>' +
+        '<div style="margin-top:6px"><span class="tag">' + esc(cap(o.status)) + '</span>' +
+        '<span class="tag' + (cod ? ' cod' : ' ok') + '">' + (cod ? 'COD' : 'Prepaid') + '</span>' +
+        (o.cod_status ? '<span class="tag">COD: ' + esc(o.cod_status) + '</span>' : '') + '</div></div>';
+    });
+    if (S.loading) h += '<div class="center">Load ho raha hai...</div>';
+    if (!S.loading && S.page < S.pages) h += '<p style="text-align:center"><button class="btn alt" id="more">Aur dikhayein</button></p>';
+    app.innerHTML = h;
+
+    var q = document.getElementById('lq');
+    if (q) {
+      q.oninput = function () {
+        S.q = q.value;
+        clearTimeout(debounce);
+        debounce = setTimeout(function () { loadList(true); }, 450);
+      };
+    }
+    Array.prototype.forEach.call(app.querySelectorAll('.chip'), function (c) {
+      c.onclick = function () { S.status = c.getAttribute('data-s'); loadList(true); };
+    });
+    Array.prototype.forEach.call(app.querySelectorAll('.card[data-id]'), function (c) {
+      c.onclick = function () { openOrder(c.getAttribute('data-id')); };
+    });
+    var m = document.getElementById('more'); if (m) m.onclick = function () { loadList(false); };
+  }
+
+  function loadList(reset) {
+    if (S.loading) return;
+    var page = reset ? 1 : S.page + 1;
+    S.loading = true; S.msg = '';
+    if (reset) { S.items = []; }
+    render();
+    var path = '/api/admin/orders.php?page=' + page;
+    if (S.status) path += '&status=' + encodeURIComponent(S.status);
+    if (S.q.trim()) path += '&q=' + encodeURIComponent(S.q.trim());
+    api('GET', path).then(function (r) {
+      S.loading = false;
+      if (sessionLost(r)) return;
+      var d = r.data || {};
+      if (r.status >= 200 && r.status < 300 && d.ok === true) {
+        S.items = S.items.concat(d.items || []);
+        S.page = d.page || page; S.pages = d.pages || 1; S.total = d.total || 0;
+      } else {
+        S.msg = errText(r);
+      }
+      render();
+    });
+  }
+
+  /* ---------- Order detail ---------- */
+  function openOrder(id) {
+    S.view = 'detail'; S.order = null; S.oitems = []; S.msg = ''; S.loading = true;
+    render();
+    loadOrder(id);
+  }
+
+  function loadOrder(id) {
+    api('GET', '/api/admin/orders.php?id=' + encodeURIComponent(id)).then(function (r) {
+      S.loading = false;
+      if (sessionLost(r)) return;
+      var d = r.data || {};
+      if (r.status >= 200 && r.status < 300 && d.ok === true) {
+        S.order = d.order; S.oitems = d.items || []; S.msg = '';
+      } else {
+        S.msg = errText(r);
+      }
+      render();
+    });
+  }
+
+  function viewDetail() {
+    var o = S.order;
+    title.textContent = o ? ('Order #' + o.order_number) : 'Order';
+    hbtn.style.display = ''; hbtn.textContent = 'Wapas'; hbtn.onclick = backToList;
+    var h = '';
+    if (S.msg) h += '<div class="err">' + esc(S.msg) + '</div>';
+    if (S.loading) h += '<div class="center">Load ho raha hai...</div>';
+    if (o) {
+      var cod = o.payment_method === 'cod';
+      h += '<div class="card"><h3>Status</h3><div class="chips">';
+      ['confirmed', 'packed', 'shipped'].forEach(function (s) {
+        h += '<button class="chip' + (o.status === s ? ' on' : '') + '" data-st="' + s + '"' + (S.busy ? ' disabled' : '') + '>' + cap(s) + '</button>';
+      });
+      h += '</div><div><span class="tag">' + esc(cap(o.status)) + '</span>' +
+        '<span class="tag' + (cod ? ' cod' : ' ok') + '">' + (cod ? 'COD' : 'Prepaid') + '</span>' +
+        (o.cod_status ? '<span class="tag">COD: ' + esc(o.cod_status) + '</span>' : '') + '</div>';
+      if (String(o.cod_status) === 'pending') {
+        h += '<div class="actions"><button class="btn" id="codbtn"' + (S.busy ? ' disabled' : '') + '>Call se confirm kiya</button></div>';
+      }
+      h += '</div>';
+
+      h += '<div class="card"><h3>Items</h3>';
+      S.oitems.forEach(function (it) {
+        h += '<div class="item"><div class="grow">' + esc(it.name) + '</div><b>x ' + esc(it.qty) + '</b></div>';
+      });
+      h += '<hr style="border:0;border-top:1px solid #e3e8ea"><div>Total: <b>' + money(o.total) + '</b> (' + (cod ? 'COD' : 'Prepaid') + ')</div></div>';
+
+      h += '<div class="card"><h3>Customer</h3><div class="big">' + esc(o.ship_name || '-') + '</div>' +
+        '<div>' + esc(o.ship_phone || '-') + '</div>' +
+        '<p style="margin:8px 0">' + esc(o.ship_address || '-') + '<br>' + esc(o.ship_city || '') + ', ' + esc(o.ship_state || '') + ' - ' + esc(o.ship_pincode || '') + '</p>' +
+        '<div class="actions"><button class="btn alt sm" id="callbtn">Call</button>' +
+        '<button class="btn alt sm" id="wabtn">WhatsApp</button></div></div>';
+
+      if (o.awb_code) {
+        h += '<div class="card"><h3>Shipping</h3>AWB ' + esc(o.awb_code) + (o.courier_name ? ' \u00B7 ' + esc(o.courier_name) : '') + '</div>';
+      }
+    }
+    app.innerHTML = h;
+
+    Array.prototype.forEach.call(app.querySelectorAll('[data-st]'), function (c) {
+      c.onclick = function () { setStatus(c.getAttribute('data-st')); };
+    });
+    var cb = document.getElementById('codbtn'); if (cb) cb.onclick = codCalled;
+    var call = document.getElementById('callbtn'); if (call) call.onclick = function () { GovApp.open('tel:' + digits(o.ship_phone)); };
+    var wa = document.getElementById('wabtn');
+    if (wa) wa.onclick = function () {
+      var text = 'Namaste ' + (o.ship_name || '') + ', Goverdhan Pooja Sansthan se aapke order #' + o.order_number + ' ke baare me.';
+      GovApp.open('https://wa.me/' + waNumber(o.ship_phone) + '?text=' + encodeURIComponent(text));
+    };
+  }
+
+  function post(body) {
+    S.busy = true; render();
+    return api('POST', '/api/admin/orders.php', body).then(function (r) {
+      S.busy = false;
+      return r;
+    });
+  }
+
+  function setStatus(s) {
+    var o = S.order;
+    if (!o || o.status === s || S.busy) return;
+    if (!confirm('Order #' + o.order_number + ' ka status "' + cap(s) + '" karna hai?')) return;
+    post({ action: 'update_status', id: o.id, status: s }).then(function (r) {
+      if (sessionLost(r)) return;
+      var d = r.data || {};
+      if (r.status >= 200 && r.status < 300 && d.ok === true) { S.msg = ''; loadOrder(o.id); }
+      else { S.msg = errText(r); render(); }
+    });
+  }
+
+  function codCalled() {
+    var o = S.order;
+    if (!o || S.busy) return;
+    if (!confirm('Customer ne call par order confirm kar diya?')) return;
+    post({ action: 'cod_called', id: o.id }).then(function (r) {
+      if (sessionLost(r)) return;
+      var d = r.data || {};
+      if (r.status >= 200 && r.status < 300 && d.ok === true) { S.msg = ''; S.info = ''; loadOrder(o.id); }
+      else { S.msg = errText(r); render(); }
+    });
+  }
+
+  function backToList() {
+    S.view = 'list'; S.order = null; S.msg = '';
+    render(); loadList(true);
+  }
+
+  window.appBack = function () {
+    if (S.view === 'detail') { backToList(); return true; }
+    if (S.view === 'login' && S.step !== null) { S.step = null; S.msg = ''; render(); return true; }
+    return false;
+  };
+
+  function render() {
+    var ae = document.activeElement;
+    var keep = ae && ae.id === 'lq';
+    var pos = keep ? ae.selectionStart : 0;
+    if (S.view === 'login') viewLogin();
+    else if (S.view === 'list') viewList();
+    else viewDetail();
+    if (keep) {
+      var q = document.getElementById('lq');
+      if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch (e) {} }
+    }
+  }
+
+  if (GovApp.hasToken()) { S.view = 'list'; render(); loadList(true); }
+  else { render(); }
+})();
+</script>
+</body>
+</html>
