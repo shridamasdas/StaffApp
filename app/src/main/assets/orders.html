@@ -99,9 +99,38 @@
   function digits(s) { return String(s == null ? '' : s).replace(/\D/g, ''); }
   function waNumber(p) { var d = digits(p); if (d.length === 10) d = '91' + d; return d; }
 
+  /* My Attendance ka mobile + PIN (usi app me save hota hai) se orders ka login. */
+  function savedLogin() {
+    try {
+      var v = JSON.parse(localStorage.getItem('staff_login') || 'null');
+      if (v && v.mobile && v.pin) return v;
+    } catch (e) {}
+    return null;
+  }
+  function autoLogin() {
+    var v = savedLogin();
+    if (!v) return Promise.resolve({ ok: false, none: true });
+    return api('POST', '/api/admin/staff_login.php', { mobile: v.mobile, pin: v.pin, device: 'Staff app' }).then(function (r) {
+      var d = r.data || {};
+      if (r.status >= 200 && r.status < 300 && d.ok === true) return { ok: true };
+      return { ok: false, msg: errText(r), status: r.status };
+    });
+  }
+  var retried = false;
   function sessionLost(r) {
     if (r.status === 401) {
-      S.view = 'login'; S.step = null; S.items = []; S.order = null;
+      S.items = []; S.order = null;
+      if (!retried && savedLogin()) {
+        retried = true;
+        S.view = 'list'; S.msg = ''; render();
+        autoLogin().then(function (a) {
+          if (a.ok) { retried = false; loadList(true); }
+          else { S.view = 'login'; S.step = null; S.msg = a.msg || 'Login nahi ho paya.'; render(); }
+        });
+        return true;
+      }
+      retried = false;
+      S.view = 'login'; S.step = null;
       S.msg = 'Login ki avadhi khatam ho gayi. Dobara login karein.';
       render();
       return true;
@@ -383,7 +412,15 @@
   }
 
   if (GovApp.hasToken()) { S.view = 'list'; render(); loadList(true); }
-  else { render(); }
+  else if (savedLogin()) {
+    S.view = 'list'; S.loading = true; render();
+    autoLogin().then(function (a) {
+      S.loading = false;
+      if (a.ok) { S.view = 'list'; S.msg = ''; render(); loadList(true); }
+      else { S.view = 'login'; S.msg = a.msg || ''; render(); }
+    });
+  }
+  else { S.info = 'My Attendance me pehle login karein, phir yahan orders apne aap khul jayenge.'; render(); }
 })();
 </script>
 </body>
