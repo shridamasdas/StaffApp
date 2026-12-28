@@ -2,15 +2,20 @@ package com.govardhan.shop
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.util.Base64
+import android.view.Gravity
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
@@ -34,11 +39,28 @@ class MainActivity : AppCompatActivity() {
         printer = Printer(this)
 
         web = WebView(this)
-        setContentView(web)
+
+        // Attendance screen ke upar chhota "Orders" button: staff ke assigned orders kholta hai
+        val root = FrameLayout(this)
+        root.addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        val ordersBtn = Button(this)
+        ordersBtn.text = "Orders"
+        ordersBtn.isAllCaps = false
+        ordersBtn.setTypeface(null, Typeface.BOLD)
+        ordersBtn.setTextColor(Color.parseColor("#08414D"))
+        ordersBtn.setBackgroundColor(Color.parseColor("#F2A900"))
+        ordersBtn.setOnClickListener { startActivity(Intent(this, OrdersActivity::class.java)) }
+        val margin = (16 * resources.displayMetrics.density).toInt()
+        val lp = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT)
+        lp.gravity = Gravity.BOTTOM or Gravity.END
+        lp.setMargins(margin, margin, margin, margin * 5)
+        root.addView(ordersBtn, lp)
+        setContentView(root)
+
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
         web.addJavascriptInterface(Bridge(), "AndroidApp")
-        web.webChromeClient = WebChromeClient()          // shows confirm() dialogs and date pickers
+        web.webChromeClient = WebChromeClient() // shows confirm() dialogs and date pickers
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                 assetLoader.shouldInterceptRequest(request.url)
