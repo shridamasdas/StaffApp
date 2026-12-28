@@ -24,7 +24,7 @@ class GovApi(context: Context) {
 
     /** Sirf login aur orders API ki ijazat hai. Returns JSON text: {"status": <http code>, "body": "<response text>"} */
     fun request(method: String, path: String, body: String?): String {
-        val isLogin = path.startsWith("/api/admin/login.php")
+        val isLogin = path.startsWith("/api/admin/login.php") || path.startsWith("/api/admin/staff_login.php")
         val isOrders = path.startsWith("/api/admin/orders.php")
         if (!isLogin && !isOrders) {
             return JSONObject().put("status", 0).put("body", "").toString()

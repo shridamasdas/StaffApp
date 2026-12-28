@@ -39,7 +39,7 @@ class OrdersActivity : AppCompatActivity() {
         web = WebView(this)
         setContentView(web)
         web.settings.javaScriptEnabled = true
-        web.settings.domStorageEnabled = false
+        web.settings.domStorageEnabled = true // My Attendance ka saved mobile+PIN padhne ke liye (same origin)
         web.settings.allowFileAccess = false
         web.addJavascriptInterface(Bridge(), "GovApp")
         web.webChromeClient = WebChromeClient() // confirm() dialog ke liye
